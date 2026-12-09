@@ -4,25 +4,28 @@
 name: Delete Workflow Caches
 
 on:
-  # A fork's pull_request token is read-only by default and would not hold actions: write; the
-  # usual pull_request_target hazard needs a checkout of PR code, and this job checks out none.
-  pull_request_target:
-    types: [ closed ]
+  # Closed pull requests are swept on a schedule: pull_request_target is blocked by default in
+  # public repositories, and a fork's or Dependabot's pull_request token is read-only.
+  schedule:
+    - cron: '53 3 * * *'
   delete: { }
   workflow_dispatch:
     inputs:
       ref:
-        description: Ref whose caches to delete, e.g. refs/heads/master, or ALL for every one.
+        description: >-
+          Ref whose caches to delete, e.g. refs/heads/master; CLOSED for those of every closed
+          pull request, or ALL for every one.
         required: true
         default: ''
 
 permissions:
   actions: write
+  pull-requests: read
 
 concurrency:
   group: >-
     ${{ github.workflow }}-${{ (github.event_name == 'delete' && github.event.ref)
-    || (github.event_name == 'pull_request_target' && github.event.number)
+    || (github.event_name == 'schedule' && 'CLOSED')
     || inputs.ref || github.ref }}
   cancel-in-progress: false
 
@@ -38,8 +41,7 @@ jobs:
     env:
       CACHE_REF: >-
         ${{ (github.event_name == 'delete' && format('refs/heads/{0}', github.event.ref))
-        || (github.event_name == 'pull_request_target'
-        && format('refs/pull/{0}/merge', github.event.number))
+        || (github.event_name == 'schedule' && 'CLOSED')
         || inputs.ref }}
 
     steps:
@@ -49,17 +51,20 @@ jobs:
           script: |
             let ref = (process.env.CACHE_REF || '').trim();
             if (!ref) {
-              core.setFailed('Name a ref whose caches to delete, or ALL for every one.');
+              core.setFailed(
+                'Name a ref whose caches to delete, CLOSED for closed pull requests, or ALL.');
               return;
             }
-            if (ref === 'ALL') {
+            const closedOnly = ref === 'CLOSED';
+            if (ref === 'ALL' || closedOnly) {
               ref = '';
             } else if (!ref.startsWith('refs/')) {
               core.info(`Qualifying '${ref}' as 'refs/heads/${ref}'.`);
               ref = `refs/heads/${ref}`;
             }
-            core.info(ref ? `Deleting the caches of ${ref}.`
-                          : 'Deleting every cache of the repository.');
+            core.info(closedOnly ? 'Deleting the caches of every closed pull request.'
+                      : ref ? `Deleting the caches of ${ref}.`
+                      : 'Deleting every cache of the repository.');
 
             const owner = context.repo.owner;
             const repo = context.repo.repo;
@@ -68,8 +73,24 @@ jobs:
               params.ref = ref;
             }
 
-            const caches = await github.paginate(
+            let caches = await github.paginate(
               github.rest.actions.getActionsCacheList, params);
+
+            if (closedOnly) {
+              // A pull request caches under its merge ref; keep those whose pull request is open.
+              const closed = new Set();
+              const numbers = new Set(caches
+                .map((cache) => /^refs\/pull\/(\d+)\/merge$/.exec(cache.ref))
+                .filter(Boolean)
+                .map((match) => Number(match[1])));
+              for (const pull_number of numbers) {
+                const { data: pull } = await github.rest.pulls.get({ owner, repo, pull_number });
+                if (pull.state === 'closed') {
+                  closed.add(`refs/pull/${pull_number}/merge`);
+                }
+              }
+              caches = caches.filter((cache) => closed.has(cache.ref));
+            }
             core.info(`Found ${caches.length} cache(s).`);
 
             let deleted = 0;
