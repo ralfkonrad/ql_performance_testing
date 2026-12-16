@@ -13,7 +13,9 @@ add_subdirectory(QuantLib)
 set(BENCHMARK_ENABLE_TESTING OFF)
 add_subdirectory(benchmark)
 
-# Header-only, which CLI11_PRECOMPILED leaves at OFF. Tests, examples and install switch off on
-# their own below a parent project; the docs target would not, wherever Doxygen is installed.
+# Compiled once instead of in every executable that parses arguments; CLI11_COMPILE reaches them
+# as a PUBLIC definition. Tests, examples and install switch off on their own below a parent
+# project; the docs target would not, wherever Doxygen is installed.
+set(CLI11_PRECOMPILED ON)
 set(CLI11_BUILD_DOCS OFF)
 add_subdirectory(CLI11)
