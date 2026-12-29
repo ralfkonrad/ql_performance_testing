@@ -254,16 +254,18 @@ images at C++17 and 23 with the compiler each one ships, four of them also
 nightly images and there as controls. `compilers` builds gcc 13–15 and clang
 19–22 on `ubuntu-26.04` at C++23 with `QL_BUILD_TEST_SUITE=OFF`, because that
 group asks whether the code compiles, and dropping QuantLib's suite is what
-makes it cheap. `config` builds four configurations the nightly holds fixed — a
-Debug build, ASan and UBSan, `_GLIBCXX_ASSERTIONS`, and QuantLib's session,
-observer and indexed-coupon switches. Every `images` and `config` leg also runs
-`ctest --preset release -R quantlib`, which nothing else in CI does.
+makes it cheap. `config` builds five configurations the nightly holds fixed — a
+Debug build, ASan and UBSan, `_GLIBCXX_ASSERTIONS`, QuantLib's session,
+observer and indexed-coupon switches together, and the observer switch alone
+through `release-thread-safe-observer`. Every `images` and `config` leg also runs
+QuantLib's own suite, `ctest --preset <preset> -R quantlib`, which nothing else in
+CI does.
 
 Dispatch it with the `group` input to run one of the three alone; that is the
 cheapest way to check a change to it. Two properties are load-bearing:
 
 - **It writes no compiler cache.** A scheduled run is on `refs/heads/master`, so
-  the nightly's `save-ccache` gate would evaluate true here, and thirty-one more
+  the nightly's `save-ccache` gate would evaluate true here, and thirty-two more
   entries would both evict the nightly's against the 10 GB quota and outlive
   `prune_ccache_entries.yml`, which retires a key only after 30 days without a
   refresh. Every job passes `save-ccache: 'false'` literally.
