@@ -1,6 +1,10 @@
 # SPDX-FileCopyrightText: 2025 Ralf Konrad Eckel
 # SPDX-License-Identifier: MIT
 
+# GarbageCollection.cpp starts a thread. QuantLib looks for the library only under the options that
+# need it, so not for the plain observer.
+find_package(Threads REQUIRED)
+
 add_executable(rke_testsuite
         testsuite.cpp
         CachedStepPathGenerator.cpp
@@ -8,6 +12,7 @@ add_executable(rke_testsuite
         MarketData.cpp
         BarrierOption.cpp
         SwapPortfolio.cpp
+        GarbageCollection.cpp
         TestSuiteFixture.hpp
 )
 
@@ -15,6 +20,7 @@ target_link_libraries(rke_testsuite PRIVATE
         rke_ql_ext
         rke_common
         rke::warnings
+        Threads::Threads
 )
 
 add_test(

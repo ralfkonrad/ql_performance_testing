@@ -81,6 +81,12 @@ presets skip QuantLib's observer tests, some of which exist only under the switc
     --log_level=message --run_test=QuantLibTests/ObservableTests
 ```
 
+`RkeQLExtTestSuite/GarbageCollectionTests` plays a garbage collector that destroys observers
+while they are notified, the case the switch is there for. Its forced-timing cases run in
+every preset and expect the plain observer to go wrong; the one that destroys swaps during
+relinks exists only in the `-thread-safe-observer` presets, since the plain observer may
+crash on it.
+
 ## 3. Options
 
 From `CMakeLists.txt`:
