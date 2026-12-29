@@ -84,6 +84,15 @@ twice. Its production run in that mode:
 ARGS=(--monitoring continuous --market flat --samples=65536)
 ```
 
+`rke_profile_swapportfolio` runs one operation on the Euribor swaps of
+`RKE::Common::makeSwaps`, the workload for QuantLib's observer pattern. It takes
+`--operation build|relink|reprice|bootstrap`, `--iterations <operations>` and
+`--swaps <swaps in the portfolio>`, 455 in a production run. None has a default;
+`bootstrap` builds one curve and refuses `--swaps`. Compare the `profile` preset with
+`profile-thread-safe-observer`: both print the same result to 17 digits. Building the
+portfolio costs far more than a relink, so count the operation's own function, as in
+"Counting One Operation" below.
+
 Every recipe ends in a text file, so an agent reads the result rather than a
 picture.
 
@@ -135,6 +144,24 @@ valgrind --tool=massif --massif-out-file="$OUT/massif.out" \
     "$PROG" "${ARGS[@]}" --iterations 1
 ms_print "$OUT/massif.out" > "$OUT/massif.txt"
 ```
+
+### Counting One Operation
+
+`rke_profile_swapportfolio` sets up more than it measures. `--toggle-collect` counts
+inside one function and its callees only; the pattern must match the demangled name with
+its arguments, and a run that matches nothing reports `Collected : 0`:
+
+```bash
+# build: buildAndDestroySwaps, relink: relinkCurve,
+# reprice: relinkAndReprice, bootstrap: bootstrapAndDestroyCurve
+valgrind --tool=callgrind --toggle-collect='RKE::Common::relinkCurve(*' \
+    --callgrind-out-file="$OUT/relink.out" \
+    "$PROG" --operation relink --swaps 455 --iterations 1
+```
+
+Quote the difference between two iterations and one. The first `reprice` also fills each
+coupon's cached dates, several times the work of a later one, and the first `build` finds
+no expired observers in the shared index.
 
 ## 4. Hardware Counters
 
