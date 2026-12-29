@@ -8,6 +8,12 @@ if (NOT DEFINED BUILD_SHARED_LIBS)
 endif ()
 add_subdirectory(QuantLib)
 
+# In a debug build piecewiseyieldcurve.cpp has more sections than MSVC's default object format
+# holds (C1128). Remove once the submodule adds the option itself, not only for unity builds.
+if (MSVC AND TARGET ql_test)
+    target_compile_options(ql_test PRIVATE /bigobj)
+endif ()
+
 # Must precede add_subdirectory: under CMP0077 this normal variable overrides the
 # submodule's own option(... ON), which would otherwise pull in GoogleTest.
 set(BENCHMARK_ENABLE_TESTING OFF)
