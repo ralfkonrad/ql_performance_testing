@@ -127,9 +127,9 @@ the same pricing.
   pricer's step variance from the cache. These percentages belong to this workload's
   branch; 4.5 measures the smile branch's counterpart.
 
-- **Lock impact:** none. The cached step is `evolve`'s up to rounding: the same double on every
-  CI build except gcc with `-D_GLIBCXX_ASSERTIONS`, where path points differ by up to 5.4e-16
-  relative. `CachedStepPathGeneratorTests` hold every path point to 1e-12 of
+- **Lock impact:** none. The cached step is `evolve`'s up to rounding: the same double under
+  clang at the x86-64 baseline, gcc and clang at `-march=x86-64-v3`, and that gcc with
+  `-D_GLIBCXX_ASSERTIONS`. `CachedStepPathGeneratorTests` hold every path point to 1e-12 of
   `QuantLib::PathGenerator`'s. The implementation reproduces:
   - the production setup: discrete `100.22671167047309` and continuous
     `99.883605619178169`;
@@ -138,7 +138,7 @@ the same pricing.
     lock `119.59926159811715`.
 
   In the smile branch, 4.5 caches `r − q` in QuantLib's evaluation order `(r − q) − ½σ²`,
-  bit-identical without FMA contraction; 4.5 gives the differences with it.
+  bit-identical without FMA contraction; 4.5 covers the builds with it.
 
 - **Design constraint:** the branch decision rests on
   `GeneralizedBlackScholesProcess`'s private `isStrikeIndependent_`,
@@ -238,6 +238,11 @@ Measured on the smile markets of section 8, not on this workload, whose step is 
   | `smile-bilinear` | continuous | 147.31 G |  72.79 G | 50.6% |
   | `smile-bicubic`  | discrete   | 865.79 G | 422.01 G | 51.3% |
 
+  These counts precede QuantLib `a859257c5`, from which `evolve` takes the step as two
+  exponentials, `x·exp(drift)·exp(diffusion)`, instead of one of their sum. The cached step
+  follows it. The second `exp` costs 2.2% of a cached bilinear discrete repricing: 3.079 G to
+  3.146 G Ir at 4,096 paths on the `release` build, barrier 70.
+
 - **Lives in:** `LocalVolStepCache` in `src/rke/ql/ext/methods/montecarlo/`, which
   `CachedStepPathGenerator` takes as its `StepCache` parameter. `LocalVolStepSingleVariate`
   pairs it with `QuantLib::SingleVariate`, and `makeBonusClassicOptionSetup` picks it under
@@ -261,31 +266,26 @@ Measured on the smile markets of section 8, not on this workload, whose step is 
   baseline and MSVC: on the static `profile` build here the NPVs are the same cached and
   uncached, bilinear discrete `100.23201398081022` and continuous `99.886405693076455`,
   bicubic discrete `100.27835252928404` and continuous `99.932975609578065`.
-- **Under FMA contraction:** every arm64 build, and x86-64 with FMA enabled. The cached step
-  is one expression, where the compiler may fuse a different product into the exponent's
-  sum than it fuses across `evolve`'s function boundaries, so its last bit can differ.
-  `LocalVolSurface::localVolImpl` divides second differences in strike by `dy²`, with
-  `dy` as small as 1e-6, so that bit turns into a different σ and a path moves visibly:
-  single bilinear paths end up to 3% apart, bicubic ones about 1e-5. The prices do not
-  follow. Cached against uncached, one repricing at 2^16 paths, built with
-  `-march=x86-64-v3`, relative:
-
-  | Compiler | Surface  | Discrete | Continuous |
-  | -------- | -------- | -------: | ---------: |
-  | gcc      | bilinear |  −5.4e-7 |    −7.0e-7 |
-  | gcc      | bicubic  |  −3.0e-9 |    −3.0e-9 |
-  | clang    | bilinear |  +2.3e-7 |    −1.9e-6 |
-  | clang    | bicubic  |  −6.1e-9 |    −1.9e-8 |
-
-  No path changes its knock-out status. The Monte Carlo standard error is about 8.4e-4
-  relative, and the uncached engine itself moves by 8.2e-6 between a contracting gcc build
-  and the non-contracting one here, bilinear discrete.
+- **Under FMA contraction:** every arm64 build, and x86-64 with FMA enabled. The drift and
+  the diffusion each have their own exponential, so no product can fuse into their sum. What
+  is left to contract is `(r − q) − ½σ²`, which a compiler may still fuse differently than
+  across `evolve`'s function boundaries: gcc moves single steps by up to 1.1e-16 relative.
+  - `LocalVolSurface::localVolImpl` divides second differences in strike by `dy²`, with `dy`
+    as small as 1e-6, so such a bit can turn into a different σ and move a path visibly.
+  - In the prices it does not show. Cached and uncached, one repricing at 2^16 paths built
+    with `-march=x86-64-v3` gives the same double under gcc and clang, on both surfaces,
+    discrete and continuous. arm64 is unmeasured.
+  - The step's shape does show: one exponential of the sum, against QuantLib's two, misses the
+    continuous bilinear hit probability by 6.1e-6 relative at 1,000 paths, without contraction.
+  - The uncached engine itself moves by up to 6.6e-6 between a contracting gcc build and the
+    non-contracting one here, bilinear continuous. The Monte Carlo standard error is about
+    8.4e-4 relative.
 
 - **Tests:** `LocalVolStepPathGeneratorTests` compare one step from the same point under a
-  smile within `stepTolerance`, measured up to 4e-16 under contraction, and every path
-  point within 1e-12 where the local volatility is constant, measured 7.7e-16. The engine
-  test prices a smile within 1e-6 of `QuantLib::SingleVariate`, measured 1.3e-8 at 1,000
-  paths. Without contraction all of them are exact.
+  smile within `stepTolerance`, measured up to 1.1e-16 under contraction, and every path
+  point within 1e-12 where the local volatility is constant. The engine test prices a smile
+  within 1e-6 of `QuantLib::SingleVariate`. Without contraction the step is exact; the other
+  two are exact with it too.
 - **What it leaves:**
   - In continuous mode `BonusClassicPathPricer` calls `process->variance` on each step of
     each path that stays above the barrier on the grid. Under Euler that is
@@ -419,7 +419,7 @@ Against the same harness, per step:
 | copied `localVolImpl` (4.5's alternative) |    1,670 |  23,768 |
 
 Without FMA contraction all three price to the same NPV bit pattern at 2^16 paths, discrete
-and continuous, under both surfaces; 4.5 gives the differences under contraction.
+and continuous, under both surfaces; 4.5 covers the builds with contraction.
 
 ## 9. QuantLib Changes the Smile Profile Calls For
 
@@ -533,7 +533,7 @@ For section 8 and 4.5, in the same directory of the `smile-market-profile` workt
 
 In the `smile-market-profile` worktree, `build/gcc-v3` and `build/clang-v3` are release
 trees configured with `-DCMAKE_CXX_FLAGS=-march=x86-64-v3`. They reproduce CI's contracting
-jobs to the mismatch count and give 4.5's figures under FMA contraction.
+jobs to the mismatch count, at the QuantLib pin of section 1.
 
 `proto.cpp` is compiled by hand with the `profile` flags against `librke_ql_ext.a` and
 `libQuantLib` of either tree.

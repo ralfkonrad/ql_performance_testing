@@ -23,12 +23,12 @@ namespace RKE::QL::Ext {
         const auto steps = grid.size() - 1;
         variance_.reserve(steps);
         stdDeviation_.reserve(steps);
-        drift_.reserve(steps);
+        driftFactor_.reserve(steps);
         for (Size i = 0; i < steps; ++i) {
             const auto t0 = grid[i];
             const auto dt = grid.dt(i);
             // Same calls, arguments and evaluation order as
-            // GeneralizedBlackScholesProcess::evolve().
+            // GeneralizedBlackScholesProcess::expectation() and stdDeviation().
             const auto var = process->variance(t0, x0, dt);
             const auto drift = ((process->riskFreeRate()
                                      ->forwardRate(t0, t0 + dt, Continuous, NoFrequency, true)
@@ -40,7 +40,7 @@ namespace RKE::QL::Ext {
                                (0.5 * var);
             variance_.push_back(var);
             stdDeviation_.push_back(std::sqrt(var));
-            drift_.push_back(drift);
+            driftFactor_.push_back(std::exp(drift));
         }
 
         // Arbitrary points away from zero, one on each side of the mean.
@@ -52,7 +52,7 @@ namespace RKE::QL::Ext {
                 if (std::fabs(evolve(i, x, dw) - expected) > stepTolerance * std::fabs(expected)) {
                     variance_.clear();
                     stdDeviation_.clear();
-                    drift_.clear();
+                    driftFactor_.clear();
                     return;
                 }
             }

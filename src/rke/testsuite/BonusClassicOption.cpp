@@ -637,9 +637,9 @@ namespace RKE::TestSuite {
         const auto flat = makeFlatCase();
 
         // The cached step is the process's up to rounding, so are the paths, and the price and
-        // both probabilities with them: measured up to 4.0e-16 relative, the continuous hit
-        // probability under gcc at -march=x86-64-v3 with -D_GLIBCXX_ASSERTIONS, and the same
-        // doubles on every other CI build.
+        // both probabilities with them: the same doubles under clang at the x86-64 baseline, gcc
+        // and clang at -march=x86-64-v3, and that gcc with -D_GLIBCXX_ASSERTIONS. The tolerance
+        // is for a compiler that rounds the two differently.
         constexpr Real tolerance = 1.0e-12;
 
         for (const auto monitoring : {BarrierMonitoring::Discrete, BarrierMonitoring::Continuous}) {
@@ -691,9 +691,9 @@ namespace RKE::TestSuite {
             today, RKE::Common::FlatMarketData().makeGeneralizedBlackScholesProcess(today, true),
             1.0e-12);
         // The benchmarks' bilinear smile. Under it LocalVolSurface amplifies a last bit along a
-        // path: without contraction the prices are the same double; where the compiler
-        // contracts to FMAs they differ, by up to 2e-6 relative at production sample counts,
-        // as PathGeneration in the setup header records.
+        // path. The prices are the same double on the builds
+        // testBonusClassicOptionPathGeneratorTraits names; the tolerance is for a compiler whose
+        // contraction to FMAs rounds the cached step differently.
         checkLocalVolStepPrices(
             today, RKE::Common::SmileMarketData().makeGeneralizedBlackScholesProcess(today, false),
             1.0e-6);
