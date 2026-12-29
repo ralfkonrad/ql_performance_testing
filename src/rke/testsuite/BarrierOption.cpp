@@ -163,24 +163,24 @@ namespace RKE::TestSuite {
         // flat market against QuantLib's closed form; the smiles have no independent check here,
         // their locks pin the engine on the markets the profile executable measures.
         //
-        // The values are clang's on x86-64, which does not contract to FMAs; CI's clang x86-64
-        // legs reproduce them to the bit. Across the rest of the CI matrix the flat locks move by
-        // up to 9.8e-16 relative, the smile ones by up to 1.2e-5 on the bilinear surface (macOS
-        // clang) and 2.1e-7 on the bicubic one (gcc): LocalVolSurface turns a last-bit difference
-        // in the Black variance into a visible one in the local variance. The flat bound is the
-        // 1e-8 the other flat locks hold across the CI matrix; the smile bound leaves three times
-        // the largest smile move, rounded up to one digit. Neither is a bit-level criterion: a
+        // The values are clang's on x86-64, which does not contract to FMAs. At
+        // -march=x86-64-v3, where gcc and clang do, the flat locks move by up to 1.4e-15
+        // relative, the smile ones by up to 1.6e-5 on the bilinear surface (clang) and 3.3e-8 on
+        // the bicubic one (gcc): LocalVolSurface turns a last-bit difference in the Black
+        // variance into a visible one in the local variance. The flat bound is the 1e-8 the other
+        // flat locks hold across the CI matrix; the smile bound leaves more than twice the
+        // largest smile move. Neither is a bit-level criterion: a
         // QuantLib change is held to the profile executable's 17-digit NPV, the same double
         // before and after the change on one build.
         constexpr Real flatTolerance = 1e-8;
         constexpr Real smileTolerance = 4e-5;
         const std::vector<Lock> locks = {
-            {Market::Flat, BarrierMonitoring::Discrete, 18.459122731997851},
-            {Market::Flat, BarrierMonitoring::Continuous, 18.09121433559682},
-            {Market::SmileBilinear, BarrierMonitoring::Discrete, 16.222683755096813},
-            {Market::SmileBilinear, BarrierMonitoring::Continuous, 15.757714015308345},
-            {Market::SmileBicubic, BarrierMonitoring::Discrete, 16.352950815657127},
-            {Market::SmileBicubic, BarrierMonitoring::Continuous, 15.997770904041804},
+            {Market::Flat, BarrierMonitoring::Discrete, 18.459122731996999},
+            {Market::Flat, BarrierMonitoring::Continuous, 18.091214335595986},
+            {Market::SmileBilinear, BarrierMonitoring::Discrete, 16.222880811508741},
+            {Market::SmileBilinear, BarrierMonitoring::Continuous, 15.757911088409458},
+            {Market::SmileBicubic, BarrierMonitoring::Discrete, 16.352950975024637},
+            {Market::SmileBicubic, BarrierMonitoring::Continuous, 15.997771036398424},
         };
         for (const auto& lock : locks) {
             const auto setup = makeSetup(lock.market, lock.monitoring, lockSamples);
