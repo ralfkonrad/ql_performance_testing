@@ -16,8 +16,8 @@ namespace RKE::QL::Ext {
         QuantLib::GeneralizedBlackScholesProcess::evolve() takes the Euler step
         through QuantLib::EulerDiscretization
         \f[
-            x_{i+1} = x_i \exp\left((r_i - q_i - \sigma_i^2/2)\,\Delta t_i
-                                    + \sigma_i \sqrt{\Delta t_i}\, dw\right),
+            x_{i+1} = x_i \exp\left((r_i - q_i - \sigma_i^2/2)\,\Delta t_i\right)
+                      \exp\left(\sigma_i \sqrt{\Delta t_i}\, dw\right),
             \qquad \sigma_i = \sigma_{loc}(t_i, x_i),
         \f]
         in which the forward rates \f$ r_i, q_i \f$ over \f$ [t_i, t_i + 10^{-4}] \f$
@@ -28,7 +28,7 @@ namespace RKE::QL::Ext {
 
         evolve() returns the process's step up to rounding, not bit for bit. Where
         the compiler contracts multiplications and additions into FMAs, it may fuse
-        a different product into the exponent's sum here than across QuantLib's
+        a different product into the drift's difference here than across QuantLib's
         function boundaries, which moves the last bit. LocalVolSurface's finite
         differences in strike amplify that bit along a path, so single paths can
         drift apart while prices agree. Without contraction the step is the same
@@ -47,8 +47,8 @@ namespace RKE::QL::Ext {
     class LocalVolStepCache {
       public:
         //! relative tolerance between evolve() and the process's step
-        /*! Contraction moves one step by up to \f$ 4 \cdot 10^{-16} \f$, measured
-            with gcc and clang at -march=x86-64-v3; this leaves 250 times that. */
+        /*! Contraction moves one step by up to \f$ 1.1 \cdot 10^{-16} \f$, measured
+            with gcc and clang at -march=x86-64-v3; this leaves 900 times that. */
         static constexpr QuantLib::Real stepTolerance = 1.0e-13;
 
         /*! \pre \p process is not null and \p grid has at least one step;
@@ -68,12 +68,13 @@ namespace RKE::QL::Ext {
             \pre reproducesEvolve() */
         [[nodiscard]] QuantLib::Real
         evolve(QuantLib::Size i, QuantLib::Real x0, QuantLib::Real dw) const {
-            // The shape of GeneralizedBlackScholesProcess::drift(), EulerDiscretization's
-            // drift() and diffusion(), and apply(), which is the same double where nothing
-            // is contracted.
+            // The shape of StochasticProcess1D::evolve(), apply(expectation(), stdDeviation() *
+            // dw), over GeneralizedBlackScholesProcess::drift() and EulerDiscretization, which is
+            // the same double where nothing is contracted. One exponential of the sum rounds
+            // differently, and LocalVolSurface amplifies that along a path.
             const auto sigma = localVolatility_->localVol(time_[i], x0, true);
-            return x0 * std::exp(((rateDrift_[i] - (0.5 * sigma * sigma)) * dt_[i]) +
-                                 (sigma * sqrtDt_[i] * dw));
+            return x0 * std::exp((rateDrift_[i] - (0.5 * sigma * sigma)) * dt_[i]) *
+                   std::exp(sigma * sqrtDt_[i] * dw);
         }
 
       private:
