@@ -7,6 +7,7 @@ add_executable(rke_testsuite
         BonusClassicOption.cpp
         MarketData.cpp
         BarrierOption.cpp
+        SwapPortfolio.cpp
         TestSuiteFixture.hpp
 )
 

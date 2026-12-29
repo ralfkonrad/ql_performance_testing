@@ -9,6 +9,7 @@ set(RKE_COMMON_SOURCES
         FlatTermStructures.cpp
         MarketData.cpp
         StepCacheMarkets.cpp
+        SwapPortfolioSetup.cpp
 )
 
 # Headers are listed by hand, and an unlisted one still compiles, so an omission
@@ -20,6 +21,7 @@ set(RKE_COMMON_HEADER
         LowDiscrepancyJoeKuoD7.hpp
         MarketData.hpp
         StepCacheMarkets.hpp
+        SwapPortfolioSetup.hpp
 )
 
 add_library(rke_common STATIC
