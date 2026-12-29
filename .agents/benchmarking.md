@@ -51,7 +51,7 @@ only calls `NPV()` measures one pricing and then several thousand cache reads.
 Call `recalculate()` first, every iteration:
 
 ```cpp
-for (auto _ : state) { // NOLINT(clang-analyzer-deadcode.DeadStores)
+for (const auto _ : state) { // NOLINT(clang-analyzer-deadcode.DeadStores)
     bonusClassicOption->recalculate();
     auto npv = bonusClassicOption->NPV();
     benchmark::DoNotOptimize(npv);
@@ -61,7 +61,7 @@ for (auto _ : state) { // NOLINT(clang-analyzer-deadcode.DeadStores)
 **A dead result.** Without `benchmark::DoNotOptimize`, a release build is free to
 delete the whole computation. Wrap whatever the benchmark produces.
 
-The `NOLINT` on the loop is required: `for (auto _ : state)` reads as a dead
+The `NOLINT` on the loop is required: `for (const auto _ : state)` reads as a dead
 store to `clang-analyzer-deadcode.DeadStores`, and warnings are errors here.
 
 ## 3. Setup Outside the Loop

@@ -220,7 +220,7 @@ once; see [`.agents/benchmarking.md`](.agents/benchmarking.md).
 
 ### 5.4 The google-benchmark Loop Trips the Static Analyzer
 
-`for (auto _ : state)` reads as a dead store, so every such loop carries
+`for (const auto _ : state)` reads as a dead store, so every such loop carries
 `// NOLINT(clang-analyzer-deadcode.DeadStores)`. Keep it on new ones.
 
 ### 5.5 Quant Claims Need Their Conventions Spelled Out
