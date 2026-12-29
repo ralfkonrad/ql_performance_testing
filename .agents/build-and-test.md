@@ -21,13 +21,15 @@ invocations, lint runs, and the CI map.
 
 ## 2. Presets
 
-`CMakePresets.json` defines four usable presets: `debug`, `release`, `profile`
-and `clang-tidy`. All inherit a hidden `default` that sets
+`CMakePresets.json` defines `debug`, `release`, `profile` and `clang-tidy`, plus a
+`<preset>-thread-safe-observer` twin of the first three. All inherit a hidden `default`
+that sets
 
 - `RKE_COMPILE_WARNING_AS_ERROR=ON`
 - `QL_BUILD_TEST_SUITE=ON`
 - `QL_BUILD_EXAMPLES=OFF`
 - `QL_ENABLE_PARALLEL_UNIT_TEST_RUNNER=OFF`
+- `QL_ENABLE_THREAD_SAFE_OBSERVER_PATTERN=OFF`
 
 and puts the binary tree in `build/<presetName>`. `build/` and
 `CMakeUserPresets.json` are both git-ignored, so local overrides belong in the
@@ -66,6 +68,18 @@ needs a `-D` that `cmake --workflow` refuses.
 `profile` inherits `release` and adds `RKE_PROFILING=ON`, in `build/profile`: same
 optimisation, plus the debug info and frame pointers a profiler needs. Its recipes are
 in [`profiling.md`](profiling.md).
+
+The `-thread-safe-observer` twins differ from their namesakes in
+`QL_ENABLE_THREAD_SAFE_OBSERVER_PATTERN=ON` and nothing else, so compare the two for the
+cost of the switch. It comes from a hidden mixin that must stand first in `inherits`:
+on a conflict the earlier preset wins, and `default` sets the switch `OFF`. Never flip
+the switch with `-D` in an existing tree, which rebuilds nearly all of it. The test
+presets skip QuantLib's observer tests, some of which exist only under the switch:
+
+```bash
+./build/release-thread-safe-observer/external/QuantLib/test-suite/quantlib-test-suite \
+    --log_level=message --run_test=QuantLibTests/ObservableTests
+```
 
 ## 3. Options
 
@@ -128,8 +142,8 @@ message, and one smoke run per example executable on its defaults,
 `rke_example_bonusclassicoption_bonus_level_at_barrier` and
 `rke_example_bonusclassicoption_refused_row`, which pass on the refusal's message too.
 The first is QuantLib's full suite and dominates the runtime, so the hidden
-`default` test preset carries `filter.include.name` `^rke_` and both visible
-presets inherit it:
+`default` test preset carries `filter.include.name` `^rke_` and every visible
+preset inherits it:
 
 ```bash
 # the extension tests, the benchmark dry run and the profile smoke runs
@@ -240,16 +254,18 @@ images at C++17 and 23 with the compiler each one ships, four of them also
 nightly images and there as controls. `compilers` builds gcc 13–15 and clang
 19–22 on `ubuntu-26.04` at C++23 with `QL_BUILD_TEST_SUITE=OFF`, because that
 group asks whether the code compiles, and dropping QuantLib's suite is what
-makes it cheap. `config` builds four configurations the nightly holds fixed — a
-Debug build, ASan and UBSan, `_GLIBCXX_ASSERTIONS`, and QuantLib's session,
-observer and indexed-coupon switches. Every `images` and `config` leg also runs
-`ctest --preset release -R quantlib`, which nothing else in CI does.
+makes it cheap. `config` builds five configurations the nightly holds fixed — a
+Debug build, ASan and UBSan, `_GLIBCXX_ASSERTIONS`, QuantLib's session,
+observer and indexed-coupon switches together, and the observer switch alone
+through `release-thread-safe-observer`. Every `images` and `config` leg also runs
+QuantLib's own suite, `ctest --preset <preset> -R quantlib`, which nothing else in
+CI does.
 
 Dispatch it with the `group` input to run one of the three alone; that is the
 cheapest way to check a change to it. Two properties are load-bearing:
 
 - **It writes no compiler cache.** A scheduled run is on `refs/heads/master`, so
-  the nightly's `save-ccache` gate would evaluate true here, and thirty-one more
+  the nightly's `save-ccache` gate would evaluate true here, and thirty-two more
   entries would both evict the nightly's against the 10 GB quota and outlive
   `prune_ccache_entries.yml`, which retires a key only after 30 days without a
   refresh. Every job passes `save-ccache: 'false'` literally.

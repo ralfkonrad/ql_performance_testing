@@ -10,7 +10,15 @@
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "QL_BUILD_EXAMPLES": "OFF",
         "QL_BUILD_TEST_SUITE": "ON",
-        "QL_ENABLE_PARALLEL_UNIT_TEST_RUNNER": "OFF"
+        "QL_ENABLE_PARALLEL_UNIT_TEST_RUNNER": "OFF",
+        "QL_ENABLE_THREAD_SAFE_OBSERVER_PATTERN": "OFF"
+      },
+      "hidden": true
+    },
+    {
+      "name": "thread-safe-observer",
+      "cacheVariables": {
+        "QL_ENABLE_THREAD_SAFE_OBSERVER_PATTERN": "ON"
       },
       "hidden": true
     },
@@ -42,6 +50,18 @@
         "RKE_USE_CLANG_TIDY": "ON",
         "CMAKE_CXX_COMPILER": "clang++"
       }
+    },
+    {
+      "name": "debug-thread-safe-observer",
+      "inherits": ["thread-safe-observer", "debug"]
+    },
+    {
+      "name": "release-thread-safe-observer",
+      "inherits": ["thread-safe-observer", "release"]
+    },
+    {
+      "name": "profile-thread-safe-observer",
+      "inherits": ["thread-safe-observer", "profile"]
     }
   ],
   "buildPresets": [
@@ -69,6 +89,21 @@
     {
       "name": "clang-tidy",
       "configurePreset": "clang-tidy",
+      "inherits": "default"
+    },
+    {
+      "name": "debug-thread-safe-observer",
+      "configurePreset": "debug-thread-safe-observer",
+      "inherits": "default"
+    },
+    {
+      "name": "release-thread-safe-observer",
+      "configurePreset": "release-thread-safe-observer",
+      "inherits": "default"
+    },
+    {
+      "name": "profile-thread-safe-observer",
+      "configurePreset": "profile-thread-safe-observer",
       "inherits": "default"
     }
   ],
@@ -100,6 +135,21 @@
       "name": "profile",
       "configurePreset": "profile",
       "inherits": "default"
+    },
+    {
+      "name": "debug-thread-safe-observer",
+      "configurePreset": "debug-thread-safe-observer",
+      "inherits": "default"
+    },
+    {
+      "name": "release-thread-safe-observer",
+      "configurePreset": "release-thread-safe-observer",
+      "inherits": "default"
+    },
+    {
+      "name": "profile-thread-safe-observer",
+      "configurePreset": "profile-thread-safe-observer",
+      "inherits": "default"
     }
   ],
   "workflowPresets": [
@@ -124,6 +174,29 @@
         { "type": "configure", "name": "profile" },
         { "type": "build", "name": "profile" },
         { "type": "test", "name": "profile" }
+      ]
+    },
+    {
+      "name": "debug-thread-safe-observer",
+      "steps": [
+        { "type": "configure", "name": "debug-thread-safe-observer" },
+        { "type": "build", "name": "debug-thread-safe-observer" }
+      ]
+    },
+    {
+      "name": "release-thread-safe-observer",
+      "steps": [
+        { "type": "configure", "name": "release-thread-safe-observer" },
+        { "type": "build", "name": "release-thread-safe-observer" },
+        { "type": "test", "name": "release-thread-safe-observer" }
+      ]
+    },
+    {
+      "name": "profile-thread-safe-observer",
+      "steps": [
+        { "type": "configure", "name": "profile-thread-safe-observer" },
+        { "type": "build", "name": "profile-thread-safe-observer" },
+        { "type": "test", "name": "profile-thread-safe-observer" }
       ]
     }
   ]

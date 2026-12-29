@@ -184,6 +184,14 @@ jobs:
               -DQL_FASTER_LAZY_OBJECTS=OFF -DQL_HIGH_RESOLUTION_DATE=ON -DQL_NULL_AS_FUNCTIONS=ON
               -DQL_THROW_IN_CYCLES=ON -DQL_USE_INDEXED_COUPON=ON -DQL_USE_STD_SHARED_PTR=ON
 
+          # The observer switch alone: ql-switches compiles its std::shared_ptr branch, this
+          # leg the Boost one.
+          - name: thread-safe-observer
+            cc: gcc
+            cxx: g++
+            preset: release-thread-safe-observer
+            flags: ''
+
     runs-on: ubuntu-26.04
 
     timeout-minutes: 300
