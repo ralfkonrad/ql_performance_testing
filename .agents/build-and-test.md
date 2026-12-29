@@ -21,13 +21,15 @@ invocations, lint runs, and the CI map.
 
 ## 2. Presets
 
-`CMakePresets.json` defines four usable presets: `debug`, `release`, `profile`
-and `clang-tidy`. All inherit a hidden `default` that sets
+`CMakePresets.json` defines `debug`, `release`, `profile` and `clang-tidy`, plus a
+`<preset>-thread-safe-observer` twin of the first three. All inherit a hidden `default`
+that sets
 
 - `RKE_COMPILE_WARNING_AS_ERROR=ON`
 - `QL_BUILD_TEST_SUITE=ON`
 - `QL_BUILD_EXAMPLES=OFF`
 - `QL_ENABLE_PARALLEL_UNIT_TEST_RUNNER=OFF`
+- `QL_ENABLE_THREAD_SAFE_OBSERVER_PATTERN=OFF`
 
 and puts the binary tree in `build/<presetName>`. `build/` and
 `CMakeUserPresets.json` are both git-ignored, so local overrides belong in the
@@ -66,6 +68,18 @@ needs a `-D` that `cmake --workflow` refuses.
 `profile` inherits `release` and adds `RKE_PROFILING=ON`, in `build/profile`: same
 optimisation, plus the debug info and frame pointers a profiler needs. Its recipes are
 in [`profiling.md`](profiling.md).
+
+The `-thread-safe-observer` twins differ from their namesakes in
+`QL_ENABLE_THREAD_SAFE_OBSERVER_PATTERN=ON` and nothing else, so compare the two for the
+cost of the switch. It comes from a hidden mixin that must stand first in `inherits`:
+on a conflict the earlier preset wins, and `default` sets the switch `OFF`. Never flip
+the switch with `-D` in an existing tree, which rebuilds nearly all of it. The test
+presets skip QuantLib's observer tests, some of which exist only under the switch:
+
+```bash
+./build/release-thread-safe-observer/external/QuantLib/test-suite/quantlib-test-suite \
+    --log_level=message --run_test=QuantLibTests/ObservableTests
+```
 
 ## 3. Options
 
@@ -128,8 +142,8 @@ message, and one smoke run per example executable on its defaults,
 `rke_example_bonusclassicoption_bonus_level_at_barrier` and
 `rke_example_bonusclassicoption_refused_row`, which pass on the refusal's message too.
 The first is QuantLib's full suite and dominates the runtime, so the hidden
-`default` test preset carries `filter.include.name` `^rke_` and both visible
-presets inherit it:
+`default` test preset carries `filter.include.name` `^rke_` and every visible
+preset inherits it:
 
 ```bash
 # the extension tests, the benchmark dry run and the profile smoke runs
