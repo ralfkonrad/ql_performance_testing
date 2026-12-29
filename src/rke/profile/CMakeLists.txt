@@ -5,3 +5,5 @@
 add_subdirectory(barrieroption)
 
 add_subdirectory(bonusclassicoption)
+
+add_subdirectory(swapportfolio)

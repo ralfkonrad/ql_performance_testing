@@ -10,3 +10,5 @@ add_subdirectory(bonusclassicoption)
 add_subdirectory(calendar)
 
 add_subdirectory(rng)
+
+add_subdirectory(swapportfolio)
