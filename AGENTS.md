@@ -44,8 +44,7 @@ itself. QuantLib, google-benchmark and CLI11 are git submodules under `external/
   themselves stay per target — `cmake/WarningLevels.cmake` defines `rke::warnings`
   (`-Wall -Wextra -Wpedantic`, `-W4` under MSVC) and every target under `src/` links
   it, by the alias and never the bare `rke_warnings`. Do not move the policy to the
-  top level: that is what used to put the flags one `add_subdirectory` away from the
-  submodules.
+  top level: there the flags sit one `add_subdirectory` away from the submodules.
 - **C++17 is the baseline, not a floor to build on.** `CMakeLists.txt` defaults
   `CMAKE_CXX_STANDARD` to 17 and fails below it. CI compiles each platform at 17,
   20 and 23, so a post-C++17 construct passes two thirds of the matrix and fails
