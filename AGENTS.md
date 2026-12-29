@@ -33,6 +33,8 @@ itself. QuantLib, google-benchmark and CLI11 are git submodules under `external/
   `add_subdirectory(external)` sits. The exceptions reach QuantLib on purpose. The
   MSVC runtime in `CMakeLists.txt` must match on every target or the link fails, and
   the debug-info format next to it is `/Z7` because ccache and sccache refuse `/Zi`.
+  `external/CMakeLists.txt` compiles QuantLib's test suite with `/bigobj`, without which
+  the MSVC debug build fails.
   `cmake/Profiling.cmake`, included before `external/` under `RKE_PROFILING`, adds
   debug info and frame pointers that are useless unless QuantLib gets them too. Keep
   it to flags a profiler needs, and off by default.
