@@ -50,8 +50,10 @@ jobs:
             { os: ubuntu-22.04,       cc: gcc,      cxx: g++ },
             { os: macos-15,           cc: clang,    cxx: clang++ },
             { os: macos-26-intel,     cc: clang,    cxx: clang++ },
-            { os: windows-2022,       cc: cl,       cxx: cl }
+            { os: windows-2022,       cc: cl,       cxx: cl },
 
+            # The only Windows leg for which CMake leaves MSVC false.
+            { os: windows-2025,       cc: clang,    cxx: clang++ }
           ]
         cxx-standard: [ 17, 23 ]
 

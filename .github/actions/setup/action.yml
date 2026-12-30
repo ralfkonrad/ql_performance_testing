@@ -251,7 +251,7 @@ runs:
       id: cache-key
       shell: bash
       run: |
-        if [ "$RUNNER_OS" = "Windows" ]; then
+        if [ "${{ inputs.cxx }}" = "cl" ]; then
           version=$(cl 2>&1 | head -1 || true)
         else
           version=$(${{ inputs.cxx }} --version | head -1)
