@@ -13,6 +13,7 @@ add_executable(rke_testsuite
         BarrierOption.cpp
         SwapPortfolio.cpp
         GarbageCollection.cpp
+        ObserverRegistration.cpp
         TestSuiteFixture.hpp
 )
 
