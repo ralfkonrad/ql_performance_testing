@@ -263,8 +263,8 @@ what it would remove.
 It runs Sunday at 01:23 Berlin in three groups. `images` builds ten runner
 images at C++17 and 23 with the compiler each one ships, four of them also
 nightly images and there as controls. It builds `windows-2025` a second time
-with the image's `clang++`, for which CMake leaves `MSVC` false: a Windows
-setting under `if (MSVC)` is missing there, and no `cl` leg can tell. `compilers`
+with `clang++`, for which CMake leaves `MSVC` false: a Windows setting under
+`if (MSVC)` is missing there, and no `cl` leg can tell. `compilers`
 builds gcc 13–15 and clang 19–22 on `ubuntu-26.04` at C++23 with
 `QL_BUILD_TEST_SUITE=OFF`, because that group asks whether the code compiles,
 and dropping QuantLib's suite is what makes it cheap. `config` builds five
@@ -289,10 +289,12 @@ cheapest way to check a change to it. Two properties are load-bearing:
   green comes in.
 
 `windows-11-arm` is deliberately absent: the setup action installs Boost on
-Windows from the SourceForge MSVC binaries, which exist for x86 only. Two parts
-of the setup action exist for this workflow — the `cxx-apt-package` input, which
-installs a named gcc or clang before anything reads a compiler version, and a
-step that installs a newer CMake when an image ships below the 4.0 floor.
+Windows from the SourceForge MSVC binaries, which exist for x86 only. Three
+parts of the setup action exist for this workflow — the `cxx-apt-package` input,
+which installs a named gcc or clang before anything reads a compiler version, a
+step that installs a newer CMake when an image ships below the 4.0 floor, and one
+that upgrades LLVM for `clang++` on Windows, because Visual Studio's standard
+library rejects a Clang older than it was built for, and the image's can be.
 
 `build-with-quantlib-latest.yml` runs `cmake --workflow release` on one leg —
 `ubuntu-26.04`, gcc, C++17 — after checking out `lballabio/QuantLib` `master`
