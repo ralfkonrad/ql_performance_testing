@@ -102,8 +102,8 @@ From `CMakeLists.txt`:
 - `RKE_CLANG_TIDY` — the binary, default `clang-tidy`.
 - `RKE_CLANG_TIDY_OPTIONS` — extra arguments, e.g. `--fix`.
 - `CMAKE_CXX_STANDARD` — default `17`, configure fails below it.
-- `Boost_USE_STATIC_LIBS`, `Boost_USE_STATIC_RUNTIME` — default to `ON` under
-  MSVC only.
+- `Boost_USE_STATIC_LIBS`, `Boost_USE_STATIC_RUNTIME` — default to `ON` on
+  Windows only.
 
 From `external/CMakeLists.txt`:
 
