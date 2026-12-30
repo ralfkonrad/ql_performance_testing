@@ -34,7 +34,8 @@ QuantLib's own suite is built as well and stays reachable with
 ## Development
 
 Warnings are errors by default (`RKE_COMPILE_WARNING_AS_ERROR`). CI builds
-macOS/clang, Ubuntu/clang, Ubuntu/gcc and Windows/MSVC at C++17, 20 and 23.
+macOS/clang, Ubuntu/clang, Ubuntu/gcc and Windows/MSVC, at C++17 on a pull
+request and at C++17, 20 and 23 on `master`.
 clang-format and clang-tidy run as dispatch-only workflows that open a pull
 request with their fixes.
 
