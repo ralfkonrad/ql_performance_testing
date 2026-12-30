@@ -84,10 +84,15 @@ Read from the code; no change has been tried:
   `boost::signals2` signal, and in the signal's map of connections. `observers_` alone already holds
   the `shared_ptr` to the proxy that a notification needs.
 - A notification locks twice per observer, the slot's connection and then the proxy, and locks the
-  slot's tracked `weak_ptr` in between. What stops it from reaching a destroyed observer is the
-  proxy's own mutex and `active_` flag.
+  slot's tracked `weak_ptr` in between, which keeps only the proxy alive.
+- What stops a notification from reaching a destroyed observer is `Proxy::update()`, not the signal.
+  It locks the observer's own `weak_ptr`, which fails once the last `shared_ptr` is gone. The proxy's
+  mutex and `active_` flag keep the raw pointer valid until then, but are not enough alone:
+  `active_` is cleared in `~Observer`, after the derived destructors. `GarbageCollectionTests` fail
+  without the `weak_ptr`.
 - Every `Observable` allocates its signal in the constructor, and `Observer` creates its proxy with
   `std::make_unique` and converts it to a `shared_ptr`, which allocates twice.
 
 Whatever replaces the signal has to keep what it provides: observers may register and unregister
-while a notification is running, from the same thread or another one.
+while a notification is running, from the same thread or another one, and an observer that
+unregisters before its turn is not notified.
