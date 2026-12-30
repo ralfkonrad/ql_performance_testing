@@ -23,7 +23,8 @@ inputs:
     description:
       An apt package holding the compiler named by `cxx`, e.g. `g++-14` or `clang-21`,
       installed before anything reads a compiler version. Empty, the default, uses whatever the
-      image ships. Linux only, because the other two images have no second toolchain to install.
+      image ships. Linux only, as `clang++` on Windows always gets the current LLVM and macOS has no
+      second toolchain to install.
     required: false
     default: ''
 
@@ -211,6 +212,13 @@ runs:
         }
 
         choco install -y ninja
+
+    # Visual Studio's standard library rejects a Clang older than it was built for, and the image's
+    # can be: MSVC 14.52 demands Clang 22, windows-2025 ships 20. Precedes the compiler-version step.
+    - name: Install the current LLVM on Windows
+      if: runner.os == 'Windows' && inputs.cxx == 'clang++'
+      shell: pwsh
+      run: choco upgrade -y llvm
 
     # Must precede the compiler-version step below: `cl` only resolves once this injects the
     # MSVC environment.
