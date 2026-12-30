@@ -33,12 +33,14 @@ if (CMAKE_CXX_STANDARD LESS 17)
     message(FATAL_ERROR "Please specify CMAKE_CXX_STANDARD of 17 or higher")
 endif ()
 
+# Not ${MSVC}: CMake leaves that false for clang++ on Windows, which gets the static runtime above
+# all the same. Without static libs QuantLib's tests import Boost.Test from a DLL nobody links.
 if (NOT DEFINED Boost_USE_STATIC_LIBS)
-    set(Boost_USE_STATIC_LIBS ${MSVC})
+    set(Boost_USE_STATIC_LIBS ${WIN32})
 endif ()
 
 if (NOT DEFINED Boost_USE_STATIC_RUNTIME)
-    set(Boost_USE_STATIC_RUNTIME ${MSVC})
+    set(Boost_USE_STATIC_RUNTIME ${WIN32})
 endif ()
 
 find_package(Boost CONFIG REQUIRED)
