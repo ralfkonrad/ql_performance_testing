@@ -33,8 +33,6 @@ itself. QuantLib, google-benchmark and CLI11 are git submodules under `external/
   `add_subdirectory(external)` sits. The exceptions reach QuantLib on purpose. The
   MSVC runtime in `CMakeLists.txt` must match on every target or the link fails, and
   the debug-info format next to it is `/Z7` because ccache and sccache refuse `/Zi`.
-  `external/CMakeLists.txt` compiles QuantLib's test suite with `/bigobj`, without which
-  the MSVC debug build fails.
   `cmake/Profiling.cmake`, included before `external/` under `RKE_PROFILING`, adds
   debug info and frame pointers that are useless unless QuantLib gets them too. Keep
   it to flags a profiler needs, and off by default.
@@ -48,9 +46,9 @@ itself. QuantLib, google-benchmark and CLI11 are git submodules under `external/
   it, by the alias and never the bare `rke_warnings`. Do not move the policy to the
   top level: there the flags sit one `add_subdirectory` away from the submodules.
 - **C++17 is the baseline, not a floor to build on.** `CMakeLists.txt` defaults
-  `CMAKE_CXX_STANDARD` to 17 and fails below it. CI compiles each platform at 17,
-  20 and 23, so a post-C++17 construct passes two thirds of the matrix and fails
-  the rest.
+  `CMAKE_CXX_STANDARD` to 17 and fails below it. CI compiles each platform at 17 on
+  a pull request and at 17, 20 and 23 on `master`, so a post-C++17 construct fails
+  the pull request, while code that breaks only at 20 or 23 fails after the merge.
 - **Every `.cpp` _and_ `.hpp` is listed by hand in CMake.** Nothing is globbed:
   `src/rke/ql/ext/CMakeLists.txt` keeps separate `RKE_QL_EXT_SOURCES` and
   `RKE_QL_EXT_HEADER` lists, the second reaching `rke_ql_ext` through

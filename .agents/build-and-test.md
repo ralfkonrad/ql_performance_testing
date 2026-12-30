@@ -234,9 +234,12 @@ Everything is under `.github/workflows/`.
 
 The nightly matrix is six runner/compiler rows — macOS/clang, Ubuntu x64 and
 Ubuntu arm64 each with clang and gcc, and Windows/MSVC — at C++17, 20 and 23,
-release only: eighteen legs. `ci-gate` collapses them into the single status the
-branch ruleset requires; it runs `if: always()`, so a failing leg cannot slip
-through as a skipped check.
+release only: eighteen legs. A push to `master` and a dispatch build the same
+eighteen; a pull request builds the six rows at C++17 only, so a break specific
+to C++20 or 23 surfaces after the merge. Before merging a change likely to cause
+one, a QuantLib bump above all, ask for a dispatch on the branch. `ci-gate`
+collapses the legs into the single status the branch ruleset requires; it runs
+`if: always()`, so a failing leg cannot slip through as a skipped check.
 
 Compiler caches (ccache, sccache on Windows) are keyed on
 os-arch-compiler-compilerversion-standard and are written back **only** from

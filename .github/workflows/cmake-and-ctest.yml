@@ -37,7 +37,8 @@ jobs:
             { os: ubuntu-26.04-arm,   cc: gcc,      cxx: g++ },
             { os: windows-2025,       cc: cl,       cxx: cl }
           ]
-        cxx-standard: [ 17, 20, 23 ]
+        # A pull request builds the baseline only; a break specific to 20 or 23 surfaces on master.
+        cxx-standard: ${{ fromJSON(github.event_name == 'pull_request' && '[17]' || '[17,20,23]') }}
         cmake-preset: [ release ]
 
     runs-on: ${{ matrix.settings.os }}
