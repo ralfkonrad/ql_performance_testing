@@ -46,7 +46,7 @@ jobs:
           # parallel jobs corrupt each other's edits.
           cmake --build --preset clang-tidy -j 1 --verbose
 
-      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+      - uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77 # v8.1.5
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           # Deriving the branch from the base makes a re-run update the one open pull request
