@@ -81,34 +81,40 @@ switch off, 11.9 M with it on.
 A registration was stored three times: in `Observable::observers_`, as a slot of the signal, and in
 the signal's map of connections. `observers_` alone holds the `shared_ptr` to the proxy that a
 notification needs. The branch `observer-without-signals2` of `ralfkonrad/QuantLib` therefore drops
-the signal and walks a copy of `observers_`, without holding a lock. Only if a registration has
-changed since the walk began does it look an observer up again before calling it. Two ways to make
-the copy were measured:
+the signal and walks a copy of `observers_`, without holding a lock. If an observer registers or
+unregisters during the walk, each of those still to come is looked up again before it is called.
+Two ways to make the copy were measured:
 
 - **Copy per notification:** a new vector every time.
-- **Cached snapshot:** an immutable vector, kept until a registration changes. The branch uses this
-  one.
+- **Cached snapshot:** an immutable vector, kept until an observer registers or unregisters. The
+  branch uses this one.
+
+A destroyed observer neither ends the snapshot nor causes lookups. `~Observer` deactivates the proxy
+before it unregisters, so a walk that still reaches it does nothing. The next notification builds a
+new snapshot once more than a quarter of the observers in it are destroyed; until then their proxies
+stay in memory.
 
 Ir per iteration, 455 swaps, QuantLib at `0e8c236f7`, everything else as above. This is the third
 iteration less the second, since the second `reprice` still builds snapshots:
 
 | Operation   | Switch off | `signals2` | Copy per notification | Cached snapshot | Snapshot to off |
 | ----------- | ---------: | ---------: | --------------------: | --------------: | --------------: |
-| `build`     |    317.0 M |    723.1 M |               356.1 M |         356.2 M |            1.12 |
-| `relink`    |     0.82 M |    11.65 M |                3.72 M |          2.66 M |            3.24 |
-| `reprice`   |     52.0 M |     82.4 M |                61.8 M |          57.6 M |            1.11 |
-| `bootstrap` |     74.7 M |    118.6 M |                81.6 M |          81.2 M |            1.09 |
+| `build`     |    317.0 M |    723.1 M |               356.1 M |         356.7 M |            1.13 |
+| `relink`    |     0.82 M |    11.65 M |                3.72 M |          2.67 M |            3.25 |
+| `reprice`   |     52.0 M |     82.4 M |                61.8 M |          57.7 M |            1.11 |
+| `bootstrap` |     74.7 M |    118.6 M |                81.6 M |          81.3 M |            1.09 |
 
-The snapshot column includes one more change: if an `update()` throws, the others are still notified
+Two changes are in the snapshot column only. Counting the destroyed observers costs 0.2% of a relink
+and 0.3% of a reprice. So does the other one: if an `update()` throws, the others are still notified
 before the error is raised, as with the switch off. With `signals2`, and in the column before, the
-first exception ends the notification. This costs 0.2% of a relink and 0.3% of a reprice.
+first exception ends the notification.
 
 - With the switch off, the counts are the same as before, and all builds print the same 17 digits.
-- The cost per swap stays constant from 35 to 4,550 swaps: 5,889 and 5,847 Ir for a relink, 776,870
-  and 791,659 for a build.
-- The snapshots cost 8.7 M once, the first time priced coupons are notified. That `reprice` takes
-  66.0 M, against 61.8 M with a copy per notification; from the next one on the snapshot is cheaper.
-- Peak heap after three repricings is 23.7 MB, against 22.1 MB with a copy per notification, 54.9 MB
+- The cost per swap stays constant from 35 to 4,550 swaps: 5,900 and 5,857 Ir for a relink, 778,062
+  and 792,851 for a build.
+- The snapshots cost 8.6 M once, the first time priced coupons are notified. That `reprice` takes
+  66.3 M, against 61.8 M with a copy per notification; from the next one on the snapshot is cheaper.
+- Peak heap after three repricings is 23.8 MB, against 22.1 MB with a copy per notification, 54.9 MB
   with `signals2` and 16.5 MB with the switch off.
 
 One thing does change: `signals2` notified observers in the order they had registered. Now the order
@@ -123,22 +129,22 @@ and an observer that unregisters before its turn is not notified.
 `rke_benchmark_swapportfolio` in the `release` build and its `-thread-safe-observer` twin, on an
 i9-13950HX under WSL2 on mains power, `signals2` against the cached snapshot. Each figure is the
 median of 20 runs, the builds taking turns in random order. Quote the ratios rather than the times:
-with the laptop not on full power the times were up to 61% higher, and the speedups differed by up
-to 26%.
+in an earlier series with the laptop not on full power the times were up to 61% higher, and the
+speedups differed by up to 26%.
 
 **One thread**, CPU time on one core:
 
 | Operation   | Switch off | `signals2` | Cached snapshot | Speedup | Snapshot to off |
 | ----------- | ---------: | ---------: | --------------: | ------: | --------------: |
-| `build`     |    20.5 ms |   104.9 ms |         24.0 ms |     4.4 |            1.17 |
-| `relink`    |    0.19 ms |    2.12 ms |         0.36 ms |     5.9 |            1.89 |
-| `reprice`   |    4.10 ms |   13.25 ms |         4.81 ms |     2.8 |            1.17 |
-| `bootstrap` |    5.27 ms |   10.77 ms |         5.81 ms |     1.9 |            1.10 |
+| `build`     |    20.7 ms |   103.8 ms |         23.8 ms |     4.4 |            1.15 |
+| `relink`    |    0.19 ms |    2.04 ms |         0.36 ms |     5.7 |            1.91 |
+| `reprice`   |    4.11 ms |   12.90 ms |         4.79 ms |     2.7 |            1.17 |
+| `bootstrap` |    5.33 ms |   10.85 ms |         5.85 ms |     1.9 |            1.10 |
 
 Every speedup is larger than the ratio of the instructions, which is 2.0, 4.4, 1.4 and 1.5 in the
 same order. Cache misses are a likely reason, given the smaller heap, but were not counted. With the
 switch off, where the observer is the same, the two QuantLib revisions are within 2% of each other.
-gcc 16 instead of clang gives speedups of 3.7, 5.5, 2.7 and 1.7.
+gcc 16 instead of clang gives speedups of 3.6, 5.2, 2.7 and 1.8.
 
 **With a collector**, `SwapPortfolioCollect`: another thread destroys 455 swaps while this one
 relinks the curve they share with 455 live ones. Wall-clock time on two cores, the slowest relink
@@ -146,19 +152,22 @@ being that of one collection:
 
 | Per collection        | `signals2` | Snapshot | Speedup | `signals2`, earlier | Snapshot, earlier | Speedup |
 | --------------------- | ---------: | -------: | ------: | ------------------: | ----------------: | ------: |
-| The collection        |    63.6 ms |  26.6 ms |     2.4 |            143.0 ms |           26.6 ms |     5.4 |
-| A relink before it    |     6.2 ms |   1.2 ms |     5.1 |             13.2 ms |            1.3 ms |    10.0 |
-| A relink during it    |     6.3 ms |   5.8 ms |     1.1 |             26.0 ms |            6.1 ms |     4.2 |
-| The slowest during it |     9.2 ms |   8.7 ms |    1.05 |             82.5 ms |            9.8 ms |     8.4 |
+| The collection        |    63.5 ms |  10.8 ms |     5.9 |            145.3 ms |           11.7 ms |    12.4 |
+| A relink before it    |     6.2 ms |   1.3 ms |     4.9 |             13.2 ms |            1.3 ms |     9.9 |
+| A relink during it    |     6.3 ms |   1.1 ms |     6.0 |             26.3 ms |            1.1 ms |    24.4 |
+| The slowest during it |     9.3 ms |   2.1 ms |     4.4 |             84.0 ms |            2.2 ms |    38.4 |
 
 "Earlier" means that another 455 swaps on the same curve were destroyed just before. `signals2` only
 marks their slots as disconnected and removes them later, so it still holds them. That is what slows
 it down: in a separate run a relink during the collection took 23 ms, but only 8 ms with the earlier
 swaps on a curve and index of their own.
 
-Without earlier swaps the snapshot gains little on the relinks during a collection, and with gcc
-nothing: there the slowest one took 9% longer than with `signals2`, in every run. The other speedups
-with gcc are close to those of clang.
+With gcc the speedups are within 4% of these.
+
+The snapshot owes this to keeping destroyed observers. In the same runs, a version that drops it
+whenever an observer is destroyed took 5.5 ms for a relink during the collection and 8.4 ms for the
+slowest, without earlier swaps. Each relink then looks up all observers still to come, under the
+lock the collector needs too. With gcc the slowest one even took 14% longer than with `signals2`.
 
 Not measured: the Java and C# bindings, and several threads that notify at once.
 
@@ -173,8 +182,7 @@ Read from the code and the profile; no change has been tried:
   `active_` flag keep the raw pointer valid until then, but are not enough alone: `active_` is
   cleared in `~Observer`, after the derived destructors. `GarbageCollectionTests` fail without the
   `weak_ptr`.
-- During a collection a relink takes almost five times as long as before it, 5.8 ms against 1.2 ms.
-  The cause was not looked for. One candidate: once an observer has unregistered, the walk looks up
-  all those still to come, under the lock the collector needs too.
+- If a live observer registers or unregisters during a notification, the walk still looks up all
+  those to come under the lock of the observable. No operation measured here does that.
 - `Observer` creates its proxy with `std::make_unique` and converts it to a `shared_ptr`, which
   allocates twice.
