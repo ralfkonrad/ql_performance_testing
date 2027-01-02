@@ -144,6 +144,31 @@ namespace RKE::TestSuite {
             std::atomic<bool> timedOut = false;
         };
 
+        // A case can't choose where a notification reaches an observer, since neither observable
+        // promises an order. The observers of a group are therefore all alike, and the one updated
+        // when half of them have been is the one that acts: some of the others were updated
+        // already, the rest are still to come.
+        constexpr Size groupSize = 20;
+
+        struct ObserverGroup {
+            std::vector<ext::shared_ptr<Observer>> members;
+            Size updates = 0;
+
+            // True once, in the update of the member that acts.
+            [[nodiscard]] bool reachedActingMember() { return ++updates == groupSize / 2; }
+        };
+
+        template <class T>
+        void registerGroup(ObserverGroup& group,
+                           const ext::shared_ptr<Observable>& observable,
+                           Scenario* scenario,
+                           Collector* collector) {
+            for (Size i = 0; i < groupSize; ++i) {
+                group.members.push_back(ext::make_shared<T>(scenario, collector, &group));
+                group.members.back()->registerWith(observable);
+            }
+        }
+
         // Stays in its destructor until the notification is over: no longer whole, and still
         // registered, because only ~Observer unregisters.
         class SlowlyDestroyedObserver // NOLINT(cppcoreguidelines-special-member-functions)
@@ -169,19 +194,13 @@ namespace RKE::TestSuite {
             Scenario* scenario_;
         };
 
-        // Drops the last reference to itself during its update, and owns other observers of the
-        // same observable, as a swap owns its coupons.
+        // The acting member drops the last reference to itself during its update, and owns the
+        // others, as a swap owns its coupons.
         class SelfDroppingObserver // NOLINT(cppcoreguidelines-special-member-functions)
         : public Observer {
           public:
-            SelfDroppingObserver(Scenario* scenario,
-                                 Collector* collector,
-                                 const ext::shared_ptr<Observable>& observable)
-            : scenario_(scenario), collector_(collector),
-              ownedBefore_(makeCountingObservers(observable)) {
-                registerWith(observable);
-                ownedAfter_ = makeCountingObservers(observable);
-            }
+            SelfDroppingObserver(Scenario* scenario, Collector* collector, ObserverGroup* group)
+            : scenario_(scenario), collector_(collector), group_(group) {}
 
             ~SelfDroppingObserver() override {
                 scenario_->isBeingDestroyed = true;
@@ -194,11 +213,22 @@ namespace RKE::TestSuite {
                 }
             }
 
-            void holdLastReference(ext::shared_ptr<Observer> self) { self_ = std::move(self); }
-
             void update() override {
+                if (!group_->reachedActingMember()) {
+                    return;
+                }
+                auto self = ext::shared_ptr<Observer>();
+                for (auto& member : group_->members) {
+                    if (member.get() == this) {
+                        self = std::move(member);
+                    } else {
+                        owned_.push_back(std::move(member));
+                    }
+                }
+                group_->members.clear();
+
                 scenario_->isUpdating = true;
-                collector_->drop(std::move(self_));
+                collector_->drop(std::move(self));
                 collector_->dropSignal(scenario_->letGo);
                 if (!scenario_->letGo.wait()) {
                     scenario_->timedOut = true;
@@ -209,28 +239,25 @@ namespace RKE::TestSuite {
           private:
             Scenario* scenario_;
             Collector* collector_;
-            CountingObservers ownedBefore_;
-            CountingObservers ownedAfter_;
-            ext::shared_ptr<Observer> self_;
+            ObserverGroup* group_;
+            std::vector<ext::shared_ptr<Observer>> owned_;
         };
 
-        // Drops other observers during its update and waits until they are destroyed.
+        // The acting member drops the others during its update and waits until they are destroyed.
         class DroppingObserver : public Observer {
           public:
-            DroppingObserver(Scenario* scenario, Collector* collector)
-            : scenario_(scenario), collector_(collector) {}
-
-            void dropDuringUpdate(CountingObservers observers) {
-                for (auto& observer : observers) {
-                    others_.push_back(std::move(observer));
-                }
-            }
+            DroppingObserver(Scenario* scenario, Collector* collector, ObserverGroup* group)
+            : scenario_(scenario), collector_(collector), group_(group) {}
 
             void update() override {
-                for (auto& other : others_) {
-                    collector_->drop(std::move(other));
+                if (!group_->reachedActingMember()) {
+                    return;
                 }
-                others_.clear();
+                for (auto& member : group_->members) {
+                    if (member.get() != this) {
+                        collector_->drop(std::move(member));
+                    }
+                }
                 collector_->dropSignal(scenario_->letGo);
                 if (!scenario_->letGo.wait()) {
                     scenario_->timedOut = true;
@@ -240,8 +267,17 @@ namespace RKE::TestSuite {
           private:
             Scenario* scenario_;
             Collector* collector_;
-            CountingObservers others_;
+            ObserverGroup* group_;
         };
+
+        // Around a group, so that a walk in the order of registration meets them on both sides.
+        CountingObservers appendCountingObservers(CountingObservers observers,
+                                                  const ext::shared_ptr<Observable>& observable) {
+            for (auto& observer : makeCountingObservers(observable)) {
+                observers.push_back(std::move(observer));
+            }
+            return observers;
+        }
 
         void checkNotifiedOnce(const CountingObservers& observers) {
             for (const auto& observer : observers) {
@@ -282,16 +318,12 @@ namespace RKE::TestSuite {
                            "observer during its update");
         const auto observable = ext::make_shared<Observable>();
         auto scenario = Scenario();
-        const auto before = makeCountingObservers(observable);
-        auto after = CountingObservers();
+        auto group = ObserverGroup();
+        auto survivors = makeCountingObservers(observable);
         {
             auto collector = Collector();
-            {
-                const auto observer =
-                    ext::make_shared<SelfDroppingObserver>(&scenario, &collector, observable);
-                observer->holdLastReference(observer);
-            }
-            after = makeCountingObservers(observable);
+            registerGroup<SelfDroppingObserver>(group, observable, &scenario, &collector);
+            survivors = appendCountingObservers(std::move(survivors), observable);
 
             observable->notifyObservers();
             // The thread-safe notification kept the observer alive and then destroyed it on this
@@ -301,13 +333,17 @@ namespace RKE::TestSuite {
         }
         BOOST_CHECK(!scenario.timedOut);
         BOOST_CHECK_EQUAL(scenario.destroyedWhileUpdating, !threadSafeObserver);
-        checkNotifiedOnce(before);
-        checkNotifiedOnce(after);
+        // The thread-safe notification destroyed the members still to come with the acting one.
+        // The plain one reached them all, since the collector was still in the destructor.
+        const auto groupUpdates = threadSafeObserver ? groupSize / 2 : groupSize;
+        BOOST_CHECK_EQUAL(group.updates, groupUpdates);
+        checkNotifiedOnce(survivors);
 
         // The observable has forgotten the destroyed observers and still knows the others.
         observable->notifyObservers();
-        BOOST_CHECK_EQUAL(before.front()->updates(), 2);
-        BOOST_CHECK_EQUAL(after.back()->updates(), 2);
+        BOOST_CHECK_EQUAL(group.updates, groupUpdates);
+        BOOST_CHECK_EQUAL(survivors.front()->updates(), 2);
+        BOOST_CHECK_EQUAL(survivors.back()->updates(), 2);
     }
 
     BOOST_AUTO_TEST_CASE(testCollectorDoesNotWaitForTheWalk) { // NOLINT(misc-use-internal-linkage):
@@ -316,18 +352,18 @@ namespace RKE::TestSuite {
                            "same observable is updating");
         const auto observable = ext::make_shared<Observable>();
         auto scenario = Scenario();
-        auto survivors = CountingObservers();
+        auto group = ObserverGroup();
+        auto survivors = makeCountingObservers(observable);
         {
             auto collector = Collector();
-            const auto observer = ext::make_shared<DroppingObserver>(&scenario, &collector);
-            observer->dropDuringUpdate(makeCountingObservers(observable));
-            observer->registerWith(observable);
-            observer->dropDuringUpdate(makeCountingObservers(observable));
-            survivors = makeCountingObservers(observable);
+            registerGroup<DroppingObserver>(group, observable, &scenario, &collector);
+            survivors = appendCountingObservers(std::move(survivors), observable);
 
             observable->notifyObservers();
         }
         BOOST_CHECK(!scenario.timedOut);
+        // The members still to come were destroyed before the walk reached them.
+        BOOST_CHECK_EQUAL(group.updates, groupSize / 2);
         checkNotifiedOnce(survivors);
     }
 
