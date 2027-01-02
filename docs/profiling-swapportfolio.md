@@ -186,3 +186,6 @@ Read from the code and the profile; no change has been tried:
   those to come under the lock of the observable. No operation measured here does that.
 - `Observer` creates its proxy with `std::make_unique` and converts it to a `shared_ptr`, which
   allocates twice.
+- An observable that is not notified again keeps the proxies of its destroyed observers, all of
+  them if every observer is gone. Only the next notification checks the quarter; before it, only a
+  live observer that registers or unregisters drops the snapshot.
