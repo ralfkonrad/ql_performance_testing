@@ -102,8 +102,8 @@ From `CMakeLists.txt`:
 - `RKE_CLANG_TIDY` — the binary, default `clang-tidy`.
 - `RKE_CLANG_TIDY_OPTIONS` — extra arguments, e.g. `--fix`.
 - `CMAKE_CXX_STANDARD` — default `17`, configure fails below it.
-- `Boost_USE_STATIC_LIBS`, `Boost_USE_STATIC_RUNTIME` — default to `ON` under
-  MSVC only.
+- `Boost_USE_STATIC_LIBS`, `Boost_USE_STATIC_RUNTIME` — default to `ON` on
+  Windows only.
 
 From `external/CMakeLists.txt`:
 
@@ -262,13 +262,16 @@ what it would remove.
 `cmake-and-ctest-weekly.yml` is the hunt for what eighteen warm legs cannot see.
 It runs Sunday at 01:23 Berlin in three groups. `images` builds ten runner
 images at C++17 and 23 with the compiler each one ships, four of them also
-nightly images and there as controls. `compilers` builds gcc 13–15 and clang
-19–22 on `ubuntu-26.04` at C++23 with `QL_BUILD_TEST_SUITE=OFF`, because that
-group asks whether the code compiles, and dropping QuantLib's suite is what
-makes it cheap. `config` builds five configurations the nightly holds fixed — a
-Debug build, ASan and UBSan, `_GLIBCXX_ASSERTIONS`, QuantLib's session,
-observer and indexed-coupon switches together, and the observer switch alone
-through `release-thread-safe-observer`. Every `images` and `config` leg also runs
+nightly images and there as controls. It builds `windows-2025` a second time
+with `clang++`, for which CMake leaves `MSVC` false: a Windows setting under
+`if (MSVC)` is missing there, and no `cl` leg can tell. `compilers`
+builds gcc 13–15 and clang 19–22 on `ubuntu-26.04` at C++23 with
+`QL_BUILD_TEST_SUITE=OFF`, because that group asks whether the code compiles,
+and dropping QuantLib's suite is what makes it cheap. `config` builds five
+configurations the nightly holds fixed — a Debug build, ASan and UBSan,
+`_GLIBCXX_ASSERTIONS`, QuantLib's session, observer and indexed-coupon
+switches together, and the observer switch alone through
+`release-thread-safe-observer`. Every `images` and `config` leg also runs
 QuantLib's own suite, `ctest --preset <preset> -R quantlib`, which nothing else in
 CI does.
 
@@ -276,7 +279,7 @@ Dispatch it with the `group` input to run one of the three alone; that is the
 cheapest way to check a change to it. Two properties are load-bearing:
 
 - **It writes no compiler cache.** A scheduled run is on `refs/heads/master`, so
-  the nightly's `save-ccache` gate would evaluate true here, and thirty-two more
+  the nightly's `save-ccache` gate would evaluate true here, and thirty-four more
   entries would both evict the nightly's against the 10 GB quota and outlive
   `prune_ccache_entries.yml`, which retires a key only after 30 days without a
   refresh. Every job passes `save-ccache: 'false'` literally.
@@ -286,10 +289,12 @@ cheapest way to check a change to it. Two properties are load-bearing:
   green comes in.
 
 `windows-11-arm` is deliberately absent: the setup action installs Boost on
-Windows from the SourceForge MSVC binaries, which exist for x86 only. Two parts
-of the setup action exist for this workflow — the `cxx-apt-package` input, which
-installs a named gcc or clang before anything reads a compiler version, and a
-step that installs a newer CMake when an image ships below the 4.0 floor.
+Windows from the SourceForge MSVC binaries, which exist for x86 only. Three
+parts of the setup action exist for this workflow — the `cxx-apt-package` input,
+which installs a named gcc or clang before anything reads a compiler version, a
+step that installs a newer CMake when an image ships below the 4.0 floor, and one
+that upgrades LLVM for `clang++` on Windows, because Visual Studio's standard
+library rejects a Clang older than it was built for, and the image's can be.
 
 `build-with-quantlib-latest.yml` runs `cmake --workflow release` on one leg —
 `ubuntu-26.04`, gcc, C++17 — after checking out `lballabio/QuantLib` `master`

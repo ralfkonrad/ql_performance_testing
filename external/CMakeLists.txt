@@ -8,6 +8,13 @@ if (NOT DEFINED BUILD_SHARED_LIBS)
 endif ()
 add_subdirectory(QuantLib)
 
+# Boost.Test includes windows.h, whose max macro breaks std::max in quantlibbenchmark.cpp. QuantLib
+# defines NOMINMAX under MSVC only, which CMake leaves false for clang++. Remove once the submodule
+# defines it for every Windows compiler (lballabio/QuantLib#3314).
+if (WIN32 AND TARGET ql_test)
+    target_compile_definitions(ql_test PUBLIC NOMINMAX)
+endif ()
+
 # Must precede add_subdirectory: under CMP0077 this normal variable overrides the
 # submodule's own option(... ON), which would otherwise pull in GoogleTest.
 set(BENCHMARK_ENABLE_TESTING OFF)
